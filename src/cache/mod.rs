@@ -1,1 +1,1 @@
-// cache module placeholder
+pub mod thumbnail;
