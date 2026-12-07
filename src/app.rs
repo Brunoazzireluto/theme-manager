@@ -144,7 +144,9 @@ impl ThemeManagerApp {
 }
 
 impl eframe::App for ThemeManagerApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, root_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx_owned = root_ui.ctx().clone();
+        let ctx = &ctx_owned;
         // Drain newly completed thumbnails from background worker
         for (path, status) in self.loader.drain_results() {
             match status {
@@ -188,7 +190,7 @@ impl eframe::App for ThemeManagerApp {
         }
 
         // Number keys (when not actively typing in an input field)
-        if !ctx.wants_keyboard_input() {
+        if !ctx.egui_wants_keyboard_input() {
             if num1 {
                 self.state.switch_tab(Tab::Themes);
             }
@@ -220,7 +222,7 @@ impl eframe::App for ThemeManagerApp {
 
         egui::CentralPanel::default()
             .frame(Frame::new().fill(bg).inner_margin(Margin::same(16)))
-            .show(ctx, |ui| {
+            .show(root_ui, |ui| {
                 // Header Bar: Mode indicator + Search / Checkbox (NO BUTTONS)
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(12.0, 0.0);

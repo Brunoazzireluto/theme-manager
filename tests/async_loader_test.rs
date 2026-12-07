@@ -24,7 +24,7 @@ fn test_async_thumbnail_loader() {
     assert_eq!(path, img_path);
     match status {
         ThumbnailStatus::Success(color_img) => {
-            assert_eq!(color_img.size, [10, 10]);
+            assert_eq!(color_img.resolution(), [10, 10]);
         }
         ThumbnailStatus::Failed(err) => panic!("Expected success, got error: {}", err),
     }

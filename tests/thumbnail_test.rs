@@ -26,6 +26,6 @@ fn test_load_image_to_color_image() {
     img.save(&img_path).unwrap();
 
     let color_img = load_image_to_color_image(&img_path).expect("should load color image");
-    assert_eq!(color_img.size, [10, 10]);
-    assert_eq!(color_img.pixels[0], egui::Color32::from_rgb(0, 255, 0));
+    assert_eq!(color_img.resolution(), [10, 10]);
+    assert_eq!(color_img.pixels()[0], egui::Color32::from_rgb(0, 255, 0));
 }
