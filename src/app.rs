@@ -155,23 +155,32 @@ impl eframe::App for ThemeManagerApp {
             }
         }
 
-        // Global keyboard shortcuts
-        ctx.input(|i| {
-            if i.key_pressed(egui::Key::Escape) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
-            if !ctx.wants_keyboard_input() {
-                if i.key_pressed(egui::Key::Num1) {
-                    self.state.switch_tab(Tab::Themes);
-                }
-                if i.key_pressed(egui::Key::Num2) {
-                    self.state.switch_tab(Tab::Wallpapers);
-                }
-                if i.key_pressed(egui::Key::Num3) {
-                    self.state.switch_tab(Tab::Install);
-                }
-            }
+        // Global keyboard shortcuts.
+        // NOTE: collect all input first; calling other Context methods (like
+        // `wants_keyboard_input`) inside `ctx.input(...)` re-locks the context
+        // and deadlocks the UI.
+        let (escape, num1, num2, num3) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::Escape),
+                i.key_pressed(egui::Key::Num1),
+                i.key_pressed(egui::Key::Num2),
+                i.key_pressed(egui::Key::Num3),
+            )
         });
+        if escape {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if !ctx.wants_keyboard_input() {
+            if num1 {
+                self.state.switch_tab(Tab::Themes);
+            }
+            if num2 {
+                self.state.switch_tab(Tab::Wallpapers);
+            }
+            if num3 {
+                self.state.switch_tab(Tab::Install);
+            }
+        }
 
         // Set visual styles
         let mut visuals = egui::Visuals::dark();
