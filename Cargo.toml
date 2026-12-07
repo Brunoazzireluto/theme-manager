@@ -1,0 +1,26 @@
+[package]
+name = "omarchy-theme-manager"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+egui = "0.31"
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+directories = "6.0"
+walkdir = "2.5"
+regex = "1.11"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3.17"
+
+[lib]
+name = "omarchy_theme_manager"
+path = "src/lib.rs"
+
+[[bin]]
+name = "omarchy-theme-manager"
+path = "src/main.rs"
