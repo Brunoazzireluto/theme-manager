@@ -160,9 +160,40 @@ impl eframe::App for ThemeManagerApp {
         }
 
         // Global keyboard shortcuts.
-        let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let (escape, tab_next, num1, num2, num3) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::Escape),
+                i.key_pressed(egui::Key::Tab),
+                i.key_pressed(egui::Key::Num1),
+                i.key_pressed(egui::Key::Num2),
+                i.key_pressed(egui::Key::Num3),
+            )
+        });
+
         if escape {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+
+        // Tab switches mode cyclically: Themes -> Wallpapers -> Install -> Themes
+        if tab_next {
+            match self.state.current_tab {
+                Tab::Themes => self.state.switch_tab(Tab::Wallpapers),
+                Tab::Wallpapers => self.state.switch_tab(Tab::Install),
+                Tab::Install => self.state.switch_tab(Tab::Themes),
+            }
+        }
+
+        // Number keys (when not actively typing in an input field)
+        if !ctx.wants_keyboard_input() {
+            if num1 {
+                self.state.switch_tab(Tab::Themes);
+            }
+            if num2 {
+                self.state.switch_tab(Tab::Wallpapers);
+            }
+            if num3 {
+                self.state.switch_tab(Tab::Install);
+            }
         }
 
         // Visual styles mirroring system theme palette + transparency
@@ -186,15 +217,31 @@ impl eframe::App for ThemeManagerApp {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(bg).inner_margin(Margin::same(16)))
             .show(ctx, |ui| {
-                // Header Bar: Mode Label / Search / Checkbox (NO TAB BUTTONS OR ACTION BUTTONS)
-                if self.state.current_tab != Tab::Install {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::new(12.0, 0.0);
+                // Header Bar: Mode indicator + Search / Checkbox (NO BUTTONS)
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(12.0, 0.0);
 
+                    // Discrete mode label
+                    let mode_label = match self.state.current_tab {
+                        Tab::Themes => "Temas",
+                        Tab::Wallpapers => "Wallpapers",
+                        Tab::Install => "Instalar",
+                    };
+                    ui.colored_label(
+                        Color32::from_rgb(self.palette.accent.0, self.palette.accent.1, self.palette.accent.2),
+                        format!("● {}", mode_label),
+                    );
+
+                    ui.colored_label(
+                        Color32::from_rgb(self.palette.muted.0, self.palette.muted.1, self.palette.muted.2),
+                        "(Tab alterna)",
+                    );
+
+                    if self.state.current_tab != Tab::Install {
                         let search_edit = ui.add(
                             egui::TextEdit::singleline(&mut self.state.search_query)
-                                .hint_text("🔍 Buscar... (digite ou use setas)")
-                                .desired_width(320.0),
+                                .hint_text("🔍 Buscar...")
+                                .desired_width(280.0),
                         );
                         if search_edit.changed() {
                             self.state.selected_theme_idx = 0;
@@ -208,12 +255,12 @@ impl eframe::App for ThemeManagerApp {
                                 self.reload_wallpapers(current_wp.as_deref());
                             }
                         }
-                    });
+                    }
+                });
 
-                    ui.add_space(12.0);
-                    ui.separator();
-                    ui.add_space(12.0);
-                }
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(12.0);
 
                 // Body content based on active tab
                 match self.state.current_tab {
