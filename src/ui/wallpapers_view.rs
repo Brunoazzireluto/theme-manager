@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use egui::{Color32, CornerRadius, Frame, Response, Stroke, Ui, Vec2};
 use crate::cache::thumbnail::AsyncThumbnailLoader;
 use crate::theme::model::Wallpaper;
+use crate::theme::palette::SystemPalette;
 use crate::ui::themes_view::{get_texture, TextureSlot};
 
 pub fn render_wallpapers_grid(
@@ -11,6 +12,7 @@ pub fn render_wallpapers_grid(
     selected_index: usize,
     textures: &mut HashMap<PathBuf, TextureSlot>,
     loader: &AsyncThumbnailLoader,
+    palette: &SystemPalette,
 ) -> Option<usize> {
     let mut clicked_index = None;
     let card_width = 200.0;
@@ -27,7 +29,7 @@ pub fn render_wallpapers_grid(
                 .show(ui, |ui| {
                     for (i, wp) in wallpapers.iter().enumerate() {
                         let is_focused = i == selected_index;
-                        if render_wallpaper_card(ui, wp, is_focused, card_width, card_height, textures, loader).clicked() {
+                        if render_wallpaper_card(ui, wp, is_focused, card_width, card_height, textures, loader, palette).clicked() {
                             clicked_index = Some(i);
                         }
 
@@ -49,19 +51,30 @@ fn render_wallpaper_card(
     height: f32,
     textures: &mut HashMap<PathBuf, TextureSlot>,
     loader: &AsyncThumbnailLoader,
+    palette: &SystemPalette,
 ) -> Response {
     let bg_color = if is_focused {
-        Color32::from_rgb(40, 42, 54)
+        Color32::from_rgba_premultiplied(
+            palette.selection.0,
+            palette.selection.1,
+            palette.selection.2,
+            220,
+        )
     } else {
-        Color32::from_rgb(26, 27, 38)
+        Color32::from_rgba_premultiplied(
+            palette.lighter_background.0,
+            palette.lighter_background.1,
+            palette.lighter_background.2,
+            180,
+        )
     };
 
     let border_stroke = if is_focused {
-        Stroke::new(2.0_f32, Color32::from_rgb(137, 180, 250))
+        Stroke::new(2.0_f32, Color32::from_rgb(palette.accent.0, palette.accent.1, palette.accent.2))
     } else if wallpaper.is_current {
-        Stroke::new(1.5_f32, Color32::from_rgb(166, 227, 161))
+        Stroke::new(1.5_f32, Color32::from_rgb(palette.green.0, palette.green.1, palette.green.2))
     } else {
-        Stroke::new(1.0_f32, Color32::from_rgb(45, 47, 60))
+        Stroke::new(1.0_f32, Color32::from_rgb(palette.selection.0, palette.selection.1, palette.selection.2))
     };
 
     Frame::new()
@@ -88,17 +101,23 @@ fn render_wallpaper_card(
                     ui.painter().rect_filled(
                         img_rect,
                         CornerRadius::same(4),
-                        Color32::from_rgb(30, 30, 46),
+                        Color32::from_rgb(palette.darker_background.0, palette.darker_background.1, palette.darker_background.2),
                     );
                 }
 
                 ui.add_space(6.0);
 
                 ui.horizontal(|ui| {
-                    ui.colored_label(Color32::from_rgb(205, 214, 244), &wallpaper.filename);
+                    ui.colored_label(
+                        Color32::from_rgb(palette.foreground.0, palette.foreground.1, palette.foreground.2),
+                        &wallpaper.filename,
+                    );
                     if wallpaper.is_current {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.colored_label(Color32::from_rgb(166, 227, 161), "✔ Ativo");
+                            ui.colored_label(
+                                Color32::from_rgb(palette.accent.0, palette.accent.1, palette.accent.2),
+                                "✔ Ativo",
+                            );
                         });
                     }
                 });

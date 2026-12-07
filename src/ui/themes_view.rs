@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use egui::{Color32, CornerRadius, Frame, Response, Stroke, TextureHandle, Ui, Vec2};
 use crate::cache::thumbnail::AsyncThumbnailLoader;
 use crate::theme::model::Theme;
+use crate::theme::palette::SystemPalette;
 use crate::ui::components::theme_color_swatches;
 
 #[derive(Clone)]
@@ -18,6 +19,7 @@ pub fn render_themes_grid(
     selected_index: usize,
     textures: &mut HashMap<PathBuf, TextureSlot>,
     loader: &AsyncThumbnailLoader,
+    palette: &SystemPalette,
 ) -> Option<usize> {
     let mut clicked_index = None;
     let card_width = 190.0;
@@ -34,7 +36,7 @@ pub fn render_themes_grid(
                 .show(ui, |ui| {
                     for (i, theme) in themes.iter().enumerate() {
                         let is_focused = i == selected_index;
-                        if render_theme_card(ui, theme, is_focused, card_width, card_height, textures, loader).clicked() {
+                        if render_theme_card(ui, theme, is_focused, card_width, card_height, textures, loader, palette).clicked() {
                             clicked_index = Some(i);
                         }
 
@@ -56,19 +58,30 @@ fn render_theme_card(
     height: f32,
     textures: &mut HashMap<PathBuf, TextureSlot>,
     loader: &AsyncThumbnailLoader,
+    palette: &SystemPalette,
 ) -> Response {
     let bg_color = if is_focused {
-        Color32::from_rgb(40, 42, 54)
+        Color32::from_rgba_premultiplied(
+            palette.selection.0,
+            palette.selection.1,
+            palette.selection.2,
+            220,
+        )
     } else {
-        Color32::from_rgb(26, 27, 38)
+        Color32::from_rgba_premultiplied(
+            palette.lighter_background.0,
+            palette.lighter_background.1,
+            palette.lighter_background.2,
+            180,
+        )
     };
 
     let border_stroke = if is_focused {
-        Stroke::new(2.0_f32, Color32::from_rgb(137, 180, 250))
+        Stroke::new(2.0_f32, Color32::from_rgb(palette.accent.0, palette.accent.1, palette.accent.2))
     } else if theme.is_current {
-        Stroke::new(1.5_f32, Color32::from_rgb(166, 227, 161))
+        Stroke::new(1.5_f32, Color32::from_rgb(palette.green.0, palette.green.1, palette.green.2))
     } else {
-        Stroke::new(1.0_f32, Color32::from_rgb(45, 47, 60))
+        Stroke::new(1.0_f32, Color32::from_rgb(palette.selection.0, palette.selection.1, palette.selection.2))
     };
 
     Frame::new()
@@ -112,10 +125,16 @@ fn render_theme_card(
 
                 // Title & Current badge
                 ui.horizontal(|ui| {
-                    ui.colored_label(Color32::from_rgb(205, 214, 244), &theme.name);
+                    ui.colored_label(
+                        Color32::from_rgb(palette.foreground.0, palette.foreground.1, palette.foreground.2),
+                        &theme.name,
+                    );
                     if theme.is_current {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.colored_label(Color32::from_rgb(166, 227, 161), "✔ Atual");
+                            ui.colored_label(
+                                Color32::from_rgb(palette.accent.0, palette.accent.1, palette.accent.2),
+                                "✔ Atual",
+                            );
                         });
                     }
                 });

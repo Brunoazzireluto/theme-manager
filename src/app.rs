@@ -4,6 +4,7 @@ use egui::{Color32, Frame, Margin, Vec2};
 use crate::cache::thumbnail::{default_cache_dir, AsyncThumbnailLoader, ThumbnailStatus};
 use crate::theme::applier::{apply_theme, apply_wallpaper};
 use crate::theme::model::{Theme, Wallpaper};
+use crate::theme::palette::SystemPalette;
 use crate::theme::scanner::{
     default_theme_search_paths, detect_current_theme_name, detect_current_wallpaper_path,
     scan_themes, scan_wallpapers,
@@ -64,12 +65,14 @@ pub struct ThemeManagerApp {
     pub textures: HashMap<PathBuf, TextureSlot>,
     pub loader: AsyncThumbnailLoader,
     pub install_state: InstallState,
+    pub palette: SystemPalette,
 }
 
 impl ThemeManagerApp {
     pub fn new(initial_tab: Tab) -> Self {
         let cache_dir = default_cache_dir();
         let loader = AsyncThumbnailLoader::new(cache_dir);
+        let palette = SystemPalette::load_current();
 
         let mut app = Self {
             state: AppState {
@@ -81,6 +84,7 @@ impl ThemeManagerApp {
             textures: HashMap::new(),
             loader,
             install_state: InstallState::default(),
+            palette,
         };
         app.reload_data();
         app
@@ -156,89 +160,60 @@ impl eframe::App for ThemeManagerApp {
         }
 
         // Global keyboard shortcuts.
-        // NOTE: collect all input first; calling other Context methods (like
-        // `wants_keyboard_input`) inside `ctx.input(...)` re-locks the context
-        // and deadlocks the UI.
-        let (escape, num1, num2, num3) = ctx.input(|i| {
-            (
-                i.key_pressed(egui::Key::Escape),
-                i.key_pressed(egui::Key::Num1),
-                i.key_pressed(egui::Key::Num2),
-                i.key_pressed(egui::Key::Num3),
-            )
-        });
+        let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         if escape {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        if !ctx.wants_keyboard_input() {
-            if num1 {
-                self.state.switch_tab(Tab::Themes);
-            }
-            if num2 {
-                self.state.switch_tab(Tab::Wallpapers);
-            }
-            if num3 {
-                self.state.switch_tab(Tab::Install);
-            }
-        }
 
-        // Set visual styles
+        // Visual styles mirroring system theme palette + transparency
         let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = Color32::from_rgb(24, 24, 37);
-        visuals.window_fill = Color32::from_rgb(24, 24, 37);
+        let bg = Color32::from_rgba_premultiplied(
+            self.palette.background.0,
+            self.palette.background.1,
+            self.palette.background.2,
+            225,
+        );
+        visuals.panel_fill = bg;
+        visuals.window_fill = bg;
         visuals.window_corner_radius = egui::CornerRadius::same(12);
+        visuals.override_text_color = Some(Color32::from_rgb(
+            self.palette.foreground.0,
+            self.palette.foreground.1,
+            self.palette.foreground.2,
+        ));
         ctx.set_visuals(visuals);
 
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(Color32::from_rgb(24, 24, 37)).inner_margin(Margin::same(16)))
+            .frame(Frame::new().fill(bg).inner_margin(Margin::same(16)))
             .show(ctx, |ui| {
-                // Header Bar: Tabs + Search + Close
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
+                // Header Bar: Mode Label / Search / Checkbox (NO TAB BUTTONS OR ACTION BUTTONS)
+                if self.state.current_tab != Tab::Install {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(12.0, 0.0);
 
-                    // Tab buttons
-                    let theme_btn = ui.selectable_label(self.state.current_tab == Tab::Themes, " [1] Temas ");
-                    if theme_btn.clicked() {
-                        self.state.switch_tab(Tab::Themes);
-                    }
-
-                    let wp_btn = ui.selectable_label(self.state.current_tab == Tab::Wallpapers, " [2] Wallpapers ");
-                    if wp_btn.clicked() {
-                        self.state.switch_tab(Tab::Wallpapers);
-                    }
-
-                    let inst_btn = ui.selectable_label(self.state.current_tab == Tab::Install, " [3] Instalar ");
-                    if inst_btn.clicked() {
-                        self.state.switch_tab(Tab::Install);
-                    }
-
-                    ui.add_space(16.0);
-
-                    // Search input
-                    if self.state.current_tab != Tab::Install {
                         let search_edit = ui.add(
                             egui::TextEdit::singleline(&mut self.state.search_query)
                                 .hint_text("🔍 Buscar... (digite ou use setas)")
-                                .desired_width(260.0),
+                                .desired_width(320.0),
                         );
                         if search_edit.changed() {
                             self.state.selected_theme_idx = 0;
                             self.state.selected_wallpaper_idx = 0;
                         }
-                    }
 
-                    // Wallpapers mode toggle
-                    if self.state.current_tab == Tab::Wallpapers {
-                        if ui.checkbox(&mut self.state.all_wallpapers_mode, "Todos os temas").changed() {
-                            let current_wp = detect_current_wallpaper_path();
-                            self.reload_wallpapers(current_wp.as_deref());
+                        // Wallpapers mode toggle
+                        if self.state.current_tab == Tab::Wallpapers {
+                            if ui.checkbox(&mut self.state.all_wallpapers_mode, "Todos os temas").changed() {
+                                let current_wp = detect_current_wallpaper_path();
+                                self.reload_wallpapers(current_wp.as_deref());
+                            }
                         }
-                    }
-                });
+                    });
 
-                ui.add_space(12.0);
-                ui.separator();
-                ui.add_space(12.0);
+                    ui.add_space(12.0);
+                    ui.separator();
+                    ui.add_space(12.0);
+                }
 
                 // Body content based on active tab
                 match self.state.current_tab {
@@ -253,7 +228,10 @@ impl eframe::App for ThemeManagerApp {
                         if filtered_names.is_empty() {
                             ui.vertical_centered(|ui| {
                                 ui.add_space(40.0);
-                                ui.colored_label(Color32::from_rgb(166, 173, 200), "Nenhum tema encontrado.");
+                                ui.colored_label(
+                                    Color32::from_rgb(self.palette.muted.0, self.palette.muted.1, self.palette.muted.2),
+                                    "Nenhum tema encontrado.",
+                                );
                             });
                         } else {
                             let count = filtered_names.len();
@@ -293,6 +271,7 @@ impl eframe::App for ThemeManagerApp {
                                 self.state.selected_theme_idx,
                                 &mut self.textures,
                                 &self.loader,
+                                &self.palette,
                             ) {
                                 if let Some(theme) = display_themes.get(clicked) {
                                     self.apply_and_exit_theme(ctx, &theme.name);
@@ -311,7 +290,10 @@ impl eframe::App for ThemeManagerApp {
                         if filtered_wps.is_empty() {
                             ui.vertical_centered(|ui| {
                                 ui.add_space(40.0);
-                                ui.colored_label(Color32::from_rgb(166, 173, 200), "Nenhum wallpaper encontrado.");
+                                ui.colored_label(
+                                    Color32::from_rgb(self.palette.muted.0, self.palette.muted.1, self.palette.muted.2),
+                                    "Nenhum wallpaper encontrado.",
+                                );
                             });
                         } else {
                             let count = filtered_wps.len();
@@ -351,6 +333,7 @@ impl eframe::App for ThemeManagerApp {
                                 self.state.selected_wallpaper_idx,
                                 &mut self.textures,
                                 &self.loader,
+                                &self.palette,
                             ) {
                                 if let Some(wp) = display_wps.get(clicked) {
                                     self.apply_and_exit_wallpaper(ctx, &wp.path);
@@ -359,7 +342,7 @@ impl eframe::App for ThemeManagerApp {
                         }
                     }
                     Tab::Install => {
-                        if let Some(_installed_name) = render_install_view(ui, &mut self.install_state) {
+                        if let Some(_installed_name) = render_install_view(ui, &mut self.install_state, &self.palette) {
                             self.reload_data();
                         }
                     }

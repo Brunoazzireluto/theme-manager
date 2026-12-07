@@ -56,6 +56,9 @@ fn main() -> eframe::Result<()> {
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([960.0, 640.0])
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_resizable(false)
             .with_app_id("omarchy-theme-manager")
             .with_title("Omarchy Theme Manager"),
         ..Default::default()

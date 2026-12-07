@@ -3,3 +3,4 @@ pub mod colors;
 pub mod scanner;
 pub mod applier;
 pub mod installer;
+pub mod palette;
