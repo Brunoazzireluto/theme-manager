@@ -1,4 +1,4 @@
-use omarchy_theme_manager::theme::palette::SystemPalette;
+use theme_manager::theme::palette::SystemPalette;
 
 #[test]
 fn test_load_system_palette_from_toml() {

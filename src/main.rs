@@ -1,23 +1,24 @@
 use std::env;
-use omarchy_theme_manager::app::{Tab, ThemeManagerApp};
+use theme_manager::app::{Tab, ThemeManagerApp};
 
 fn print_help() {
     println!(
-        r#"Omarchy Theme Manager - Fast Overlay Theme & Wallpaper Picker
+        r#"Theme Manager - Fast Overlay Theme & Wallpaper Picker
 
 USAGE:
-    omarchy-theme-manager [OPTIONS]
+    theme-manager [OPTIONS]
 
 OPTIONS:
-    -t, --themes          Open Themes tab (default)
-    -w, --wallpapers      Open Wallpapers tab
-    -i, --install [URL]   Open Install tab (optionally prefill Git URL)
+    -t, --themes          Open Themes mode (default)
+    -w, --wallpapers      Open Wallpapers mode
+    -i, --install [URL]   Open Install mode (optionally prefill Git URL)
     -h, --help            Print help information
 
 KEYBINDINGS:
     Esc                   Exit immediately
-    1, 2, 3               Switch tabs (Themes, Wallpapers, Install)
-    Arrow keys            Navigate cards
+    Tab                   Cycle through modes (Themes -> Wallpapers -> Install)
+    1, 2, 3               Switch modes directly
+    Arrow keys            Navigate cards (Up, Down, Left, Right)
     Enter                 Select and apply (closes overlay)
 "#
     );
@@ -59,19 +60,19 @@ fn main() -> eframe::Result<()> {
             .with_decorations(false)
             .with_transparent(true)
             .with_resizable(false)
-            .with_app_id("omarchy-theme-manager")
-            .with_title("Omarchy Theme Manager"),
+            .with_app_id("theme-manager")
+            .with_title("Theme Manager"),
         ..Default::default()
     };
 
     eframe::run_native(
-        "omarchy-theme-manager",
+        "theme-manager",
         native_options,
         Box::new(move |_cc| {
             let mut app = ThemeManagerApp::new(initial_tab);
             if let Some(url) = prefill_url {
                 app.install_state.git_url = url.clone();
-                if let Some(name) = omarchy_theme_manager::theme::installer::extract_theme_name(&url) {
+                if let Some(name) = theme_manager::theme::installer::extract_theme_name(&url) {
                     app.install_state.custom_name = name;
                 }
             }

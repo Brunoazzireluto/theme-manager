@@ -1,20 +1,22 @@
-# Omarchy Theme Manager (Rust)
+# Theme Manager (Rust)
 
-Um gerenciador de temas e seletor overlay rápido e independente escrito em **Rust** com `egui`/`eframe`.
-Projetado para ser compatível tanto com o **Omarchy (Arch Linux + Hyprland)** quanto com instalações customizadas do **Fedora (Hyprland + Quickshell)**.
+Um gerenciador de temas e seletor overlay rápido, minimalista e independente escrito em **Rust** com `egui`/`eframe`.
+Compatível nativamente com o **Omarchy (Arch Linux + Hyprland)** e com distribuições customizadas como **Fedora (Hyprland + Quickshell)**.
 
 ---
 
 ## Recursos
 
-- **Visualizador e Seletor de Temas:** Grid responsivo com preview (`preview.png`), nome do tema e amostra das cores da paleta (`colors.toml`).
-- **Visualizador e Seletor de Wallpapers:** Navegue pelos wallpapers do tema ativo ou de todos os temas instalados, com miniaturas cacheadas em disco para rolagem fluida em 60 FPS.
-- **Instalador de Temas via Git:** Clone temas diretamente de repositórios Git, com dedução automática do nome e sanitização de segurança (remoção de arquivos `.lua` e scripts potencialmente maliciosos).
+- **Overlay Limpo e Rápido:** Janela flutuante translúcida sem bordas ou botões extras, integrada ao tema ativo do sistema (`colors.toml`).
+- **Navegação por Modos:** Alterne facilmente entre **Temas**, **Wallpapers** e **Instalação** via tecla `Tab` ou atalhos diretos (`1`, `2`, `3`).
+- **Visualizador de Temas:** Grade de cards com preview (`preview.png`), nome e amostra das paletas de cores.
+- **Visualizador de Wallpapers:** Navegue pelos papéis de parede do tema ativo ou explore todos os temas com carregamento assíncrono em segundo plano e cache em disco.
+- **Instalador Git com Sanitização:** Clone novos temas informando a URL do Git com validação de segurança e remoção de scripts indesejados.
 - **Engine em Camadas:**
-  - *No Omarchy:* Executa nativamente `omarchy-theme-set` e `omarchy-theme-bg-set`.
-  - *No Fedora:* Executa seus scripts `theme-set` e `wallpaper-set` se existirem.
-  - *Fallback Standalone:* Atualiza symlinks de estado (`~/.local/state/omarchy/current/theme`), aplica wallpaper via `swww` / `hyprpaper` e roda hooks em `hooks/theme-set.d/`.
-- **Experiência One-Shot Launcher:** Abre instantaneamente, navega pelo teclado e fecha imediatamente após a seleção (ou com `Esc`).
+  - *No Omarchy:* Executa diretamente `omarchy-theme-set` e `omarchy-theme-bg-set`.
+  - *No Fedora:* Executa scripts `theme-set` e `wallpaper-set` se existirem.
+  - *Fallback Standalone:* Atualiza symlinks de estado (`~/.local/state/omarchy/current/theme`), aplica wallpaper via `swww`/`hyprpaper` e dispara hooks locais.
+- **Teclado:** Navegue com as setas direcionais (`←`, `→`, `↑`, `↓`), busque pelo nome digitando no campo de busca e aplique instantaneamente com `Enter`.
 
 ---
 
@@ -22,57 +24,46 @@ Projetado para ser compatível tanto com o **Omarchy (Arch Linux + Hyprland)** q
 
 | Tecla | Ação |
 |---|---|
-| `Esc` | Fechar o seletor imediatamente |
-| `1` | Aba de Temas |
-| `2` | Aba de Wallpapers |
-| `3` | Aba de Instalação Git |
-| `Setas (← →)` | Navegar pelos cards |
-| `Enter` | Aplicar tema/wallpaper e fechar |
-| Digitação | Filtrar / buscar pelo nome |
+| `Tab` | Alternar modo (Temas ➔ Wallpapers ➔ Instalar) |
+| `1` / `2` / `3` | Ir diretamente para Temas, Wallpapers ou Instalar |
+| `Setas` | Navegar pela grade de cartões |
+| `Enter` | Aplicar seleção e fechar |
+| `Esc` / `Super+W` | Fechar o overlay |
 
 ---
 
-## Instalação e Compilação
+## Opções de Linha de Comando (CLI)
 
 ```bash
-# Compilar em modo release
-cargo build --release
-
-# Binário gerado em target/release/omarchy-theme-manager
-# Copiar para o PATH local:
-cp target/release/omarchy-theme-manager ~/.local/bin/
+theme-manager               # Abre no modo padrão (Temas)
+theme-manager --themes      # Modo de seleção de temas
+theme-manager --wallpapers  # Modo de seleção de wallpapers
+theme-manager --install     # Modo de instalação via Git (opcional: informar URL)
+theme-manager --help        # Exibe ajuda
 ```
 
 ---
 
 ## Integração com Hyprland
 
-Adicione a regra de janela ao seu `~/.config/hypr/hyprland.conf`:
+Adicione as regras de janela ao seu arquivo `hyprland.conf` ou `hyprland.lua`:
 
-```conf
-# Regra para janela flutuante estilo overlay/spotlight
-windowrulev2 = float, class:^(omarchy-theme-manager)$
-windowrulev2 = center, class:^(omarchy-theme-manager)$
-windowrulev2 = size 960 640, class:^(omarchy-theme-manager)$
-windowrulev2 = pin, class:^(omarchy-theme-manager)$
-windowrulev2 = stayfocused, class:^(omarchy-theme-manager)$
+```lua
+-- Regra para hyprbars não injetar barra de título
+hl.window_rule({ match = { class = "^theme-manager$" }, ["hyprbars:no_bar"] = true })
 
-# Atalho de teclado para abrir o seletor (exemplo: Super + T)
-bind = $mainMod, T, exec, omarchy-theme-manager
-# Atalho para abrir direto nos wallpapers (exemplo: Super + Shift + W)
-bind = $mainMod SHIFT, W, exec, omarchy-theme-manager --wallpapers
+-- Regra de janela flutuante, centralizada e translúcida
+o.window("theme-manager", { float = true, center = true, size = { 960, 640 }, pin = true, opacity = "0.90 0.85" })
 ```
 
 ---
 
-## Opções de Linha de Comando
+## Compilação e Instalação
 
 ```bash
-omarchy-theme-manager [OPÇÕES]
+# Compilar versão de release otimizada
+cargo build --release
 
-Opções:
-  -t, --themes          Abre na aba de Temas (padrão)
-  -w, --wallpapers      Abre na aba de Wallpapers
-  -i, --install [URL]   Abre na aba de Instalação (opcionalmente preenche a URL)
-  -h, --help            Exibe a ajuda
+# Instalar no diretório local de binários
+cp target/release/theme-manager ~/.local/bin/
 ```

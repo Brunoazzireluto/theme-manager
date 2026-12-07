@@ -1,4 +1,4 @@
-use omarchy_theme_manager::theme::colors::parse_colors_toml;
+use theme_manager::theme::colors::parse_colors_toml;
 
 #[test]
 fn test_parse_valid_colors_toml() {

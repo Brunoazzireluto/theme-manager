@@ -1,6 +1,6 @@
 use std::fs;
 use tempfile::TempDir;
-use omarchy_theme_manager::theme::scanner::{scan_themes, scan_wallpapers};
+use theme_manager::theme::scanner::{scan_themes, scan_wallpapers};
 
 #[test]
 fn test_scan_themes_discovers_theme_and_preview() {

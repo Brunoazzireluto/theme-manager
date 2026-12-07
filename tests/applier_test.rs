@@ -1,5 +1,5 @@
 use std::path::Path;
-use omarchy_theme_manager::theme::applier::{build_theme_command, build_wallpaper_command, ApplyTier};
+use theme_manager::theme::applier::{build_theme_command, build_wallpaper_command, ApplyTier};
 
 #[test]
 fn test_build_theme_command_for_omarchy_tier() {

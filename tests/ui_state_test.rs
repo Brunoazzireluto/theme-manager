@@ -1,4 +1,4 @@
-use omarchy_theme_manager::app::{AppState, Tab};
+use theme_manager::app::{AppState, Tab};
 
 #[test]
 fn test_app_search_filter() {

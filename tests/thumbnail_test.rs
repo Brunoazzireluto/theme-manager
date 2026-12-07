@@ -1,6 +1,6 @@
 use tempfile::TempDir;
 use image::{RgbImage, Rgb};
-use omarchy_theme_manager::cache::thumbnail::{get_or_create_thumbnail, load_image_to_color_image};
+use theme_manager::cache::thumbnail::{get_or_create_thumbnail, load_image_to_color_image};
 
 #[test]
 fn test_thumbnail_caching() {

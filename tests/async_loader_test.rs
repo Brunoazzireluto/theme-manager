@@ -1,6 +1,6 @@
 use tempfile::TempDir;
 use image::{RgbImage, Rgb};
-use omarchy_theme_manager::cache::thumbnail::{AsyncThumbnailLoader, ThumbnailStatus};
+use theme_manager::cache::thumbnail::{AsyncThumbnailLoader, ThumbnailStatus};
 
 #[test]
 fn test_async_thumbnail_loader() {

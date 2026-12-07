@@ -1,6 +1,6 @@
 use std::fs;
 use tempfile::TempDir;
-use omarchy_theme_manager::theme::installer::{extract_theme_name, validate_theme_name, sanitize_installed_theme};
+use theme_manager::theme::installer::{extract_theme_name, validate_theme_name, sanitize_installed_theme};
 
 #[test]
 fn test_extract_theme_name_from_git_urls() {
@@ -21,7 +21,7 @@ fn test_validate_theme_name_rejects_dangerous_paths() {
 
 #[test]
 fn test_validate_git_url_security() {
-    use omarchy_theme_manager::theme::installer::validate_git_url;
+    use theme_manager::theme::installer::validate_git_url;
 
     assert!(validate_git_url("https://github.com/foo/bar.git"));
     assert!(validate_git_url("http://gitlab.com/foo/bar"));
