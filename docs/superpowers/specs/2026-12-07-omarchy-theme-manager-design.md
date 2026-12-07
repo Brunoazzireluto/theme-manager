@@ -24,20 +24,23 @@ Currently, Omarchy delegates theme and wallpaper picking to bash scripts and Qui
    - Display a responsive grid of theme cards with thumbnail preview (`preview.png`), theme name, and color swatch preview extracted from `colors.toml`.
    - Real-time search filter by theme name.
    - Keyboard navigation (arrows, Enter, Esc) and mouse click support.
+   - **One-Shot Picker Lifecycle:** Pressing `Enter` or clicking applies the selected theme and immediately dismisses the overlay.
 2. **Visual Wallpaper Browser & Picker:**
-   - Scan and display wallpapers for the current theme (or across all available themes).
+   - Scan and display wallpapers for the current theme by default, with a toggle to browse across all themes.
    - Fast asynchronous thumbnail generation and caching to avoid UI stutter.
-   - Select and set wallpaper with instant feedback.
+   - Select and set wallpaper with instant application and exit.
 3. **Theme Installer (Git):**
    - User input for Git repository URL (e.g. `https://github.com/...` or SSH URL).
-   - Validation and sanitation of theme names.
+   - Auto-derivation of theme name from repository URL with ability to customize before clone.
+   - Validation and sanitation of theme contents (preventing arbitrary script execution).
    - Background cloning into the user themes directory (`~/.config/omarchy/themes/<name>`).
    - Progress / status feedback in the UI without freezing.
 4. **Theme Application Engine:**
    - Parse `colors.toml` (standard Omarchy format: background, foreground, accent, ansi colors, etc.).
-   - Support dual-mode application:
-     - **Omarchy Native Mode:** If running on Omarchy with `omarchy-theme-set` present, trigger `omarchy-theme-set <theme>` and `omarchy-theme-bg-set <file>`.
-     - **Standalone / Fedora Mode:** Update theme state symlinks (`~/.local/state/omarchy/current/theme` or equivalent), set wallpaper via standard tools (`hyprctl hyprpaper` / `swww`), and execute custom hooks (`hooks/theme-set.d/`).
+   - Support tiered execution strategy:
+     - **Tier 1 (Omarchy):** If `omarchy-theme-set` / `omarchy-theme-bg-set` exists in PATH, dispatch directly.
+     - **Tier 2 (Fedora Custom):** If `theme-set` / `wallpaper-set` exists in PATH, dispatch to custom user scripts.
+     - **Tier 3 (Standalone Fallback):** Update state symlinks (`~/.local/state/omarchy/current/theme`), apply wallpaper via `swww` / `hyprpaper`, and execute scripts in `~/.config/omarchy/hooks/theme-set.d/` or `~/.config/omarchy-fedora/hooks/theme-set.d/`.
 
 ### Non-Goals
 - Replacing the entire Omarchy shell, status bar, or dock (handled by Quickshell/Waybar).
