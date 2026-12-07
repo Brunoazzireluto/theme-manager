@@ -234,13 +234,6 @@ impl eframe::App for ThemeManagerApp {
                             self.reload_wallpapers(current_wp.as_deref());
                         }
                     }
-
-                    // Close button on top-right
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(" ✕ ").clicked() {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
-                    });
                 });
 
                 ui.add_space(12.0);
