@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use egui::{Color32, Frame, Margin, Vec2};
 use crate::cache::thumbnail::{default_cache_dir, AsyncThumbnailLoader, ThumbnailStatus};
-use crate::theme::applier::{apply_theme, apply_wallpaper};
+use crate::theme::applier::{apply_theme, apply_wallpaper, notify_error};
 use crate::theme::model::{Theme, Wallpaper};
 use crate::theme::palette::SystemPalette;
 use crate::theme::scanner::{
@@ -129,12 +129,16 @@ impl ThemeManagerApp {
     }
 
     fn apply_and_exit_theme(&self, ctx: &egui::Context, theme_name: &str) {
-        let _ = apply_theme(theme_name);
+        if let Err(e) = apply_theme(theme_name) {
+            notify_error(&format!("Não foi possível aplicar o tema '{}': {}", theme_name, e));
+        }
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 
     fn apply_and_exit_wallpaper(&self, ctx: &egui::Context, wallpaper_path: &std::path::Path) {
-        let _ = apply_wallpaper(wallpaper_path);
+        if let Err(e) = apply_wallpaper(wallpaper_path) {
+            notify_error(&format!("Não foi possível aplicar o wallpaper '{}': {}", wallpaper_path.display(), e));
+        }
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }

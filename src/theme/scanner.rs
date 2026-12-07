@@ -27,8 +27,8 @@ pub fn default_theme_search_paths() -> Vec<PathBuf> {
 }
 
 pub fn detect_current_theme_name() -> Option<String> {
-    let home = directories::BaseDirs::new()?;
-    let state_file = home.home_dir().join(".local/state/omarchy/current/theme.name");
+    let state_dir = crate::paths::state_dir();
+    let state_file = state_dir.join("theme.name");
     if let Ok(content) = fs::read_to_string(state_file) {
         let trimmed = content.trim();
         if !trimmed.is_empty() {
@@ -36,7 +36,7 @@ pub fn detect_current_theme_name() -> Option<String> {
         }
     }
 
-    let link_path = home.home_dir().join(".local/state/omarchy/current/theme");
+    let link_path = state_dir.join("theme");
     if let Ok(target) = fs::read_link(link_path) {
         if let Some(name) = target.file_name().and_then(|n| n.to_str()) {
             return Some(name.to_string());
@@ -46,8 +46,7 @@ pub fn detect_current_theme_name() -> Option<String> {
 }
 
 pub fn detect_current_wallpaper_path() -> Option<PathBuf> {
-    let home = directories::BaseDirs::new()?;
-    let link_path = home.home_dir().join(".local/state/omarchy/current/background");
+    let link_path = crate::paths::state_dir().join("background");
     if link_path.exists() {
         if let Ok(target) = fs::canonicalize(&link_path) {
             return Some(target);

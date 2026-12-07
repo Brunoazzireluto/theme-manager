@@ -17,15 +17,11 @@ pub fn validate_git_url(url: &str) -> bool {
         return false;
     }
 
-    if trimmed.starts_with("https://")
-        || trimmed.starts_with("http://")
+    // Plain http:// is rejected: a theme is fetched code + assets, so the
+    // transport must be authenticated (https or ssh).
+    trimmed.starts_with("https://")
         || trimmed.starts_with("ssh://")
         || (trimmed.starts_with("git@") && trimmed.contains(':'))
-    {
-        true
-    } else {
-        false
-    }
 }
 
 pub fn extract_theme_name(url: &str) -> Option<String> {
@@ -117,7 +113,33 @@ pub fn default_user_themes_dir() -> PathBuf {
     PathBuf::from("/tmp")
 }
 
+/// Clone `url` into `themes_dir/<target_name>`.
+///
+/// The clone goes into a hidden staging dir first; the existing theme (if any)
+/// is only replaced once the clone succeeded, the theme was sanitized and it
+/// contains a `colors.toml`. Any failure leaves the previous theme untouched.
 pub fn install_theme_from_git(url: &str, target_name: &str, themes_dir: &Path) -> Result<PathBuf, String> {
+    install_theme_with(url, target_name, themes_dir, git_clone)
+}
+
+fn git_clone(url: &str, dest: &Path) -> Result<(), String> {
+    let status = Command::new("git")
+        .args(["-c", "protocol.ext.allow=never", "-c", "protocol.file.allow=never", "clone", "--depth", "1", "--", url])
+        .arg(dest)
+        .status()
+        .map_err(|e| format!("Failed to run git clone: {}", e))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Git clone exited with status: {}", status))
+    }
+}
+
+/// Core of [`install_theme_from_git`] with the clone step injectable for tests.
+pub fn install_theme_with<F>(url: &str, target_name: &str, themes_dir: &Path, clone: F) -> Result<PathBuf, String>
+where
+    F: FnOnce(&str, &Path) -> Result<(), String>,
+{
     if !validate_git_url(url) {
         return Err(format!("Invalid or insecure Git URL: '{}'", url));
     }
@@ -128,30 +150,44 @@ pub fn install_theme_from_git(url: &str, target_name: &str, themes_dir: &Path) -
 
     fs::create_dir_all(themes_dir).map_err(|e| e.to_string())?;
     let target_path = themes_dir.join(target_name);
+    let pid = std::process::id();
+    let staging = themes_dir.join(format!(".{}.installing-{}", target_name, pid));
+    let backup = themes_dir.join(format!(".{}.previous-{}", target_name, pid));
 
-    if target_path.exists() {
-        fs::remove_dir_all(&target_path).map_err(|e| format!("Failed to clear existing theme: {}", e))?;
+    let _ = fs::remove_dir_all(&staging);
+
+    if let Err(e) = clone(url, &staging) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(e);
     }
 
-    let status = Command::new("git")
-        .args([
-            "-c",
-            "protocol.ext.allow=never",
-            "clone",
-            "--depth",
-            "1",
-            "--",
-            url,
-            target_path.to_str().unwrap(),
-        ])
-        .status()
-        .map_err(|e| format!("Failed to run git clone: {}", e))?;
+    let _ = sanitize_installed_theme(&staging);
 
-    if !status.success() {
-        return Err(format!("Git clone exited with status: {}", status));
+    if !staging.join("colors.toml").is_file() {
+        let _ = fs::remove_dir_all(&staging);
+        return Err("Repository is not a theme: colors.toml not found".to_string());
     }
 
-    let _ = sanitize_installed_theme(&target_path);
+    let had_previous = target_path.exists();
+    if had_previous {
+        let _ = fs::remove_dir_all(&backup);
+        if let Err(e) = fs::rename(&target_path, &backup) {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(format!("Failed to move existing theme aside: {}", e));
+        }
+    }
+
+    if let Err(e) = fs::rename(&staging, &target_path) {
+        if had_previous {
+            let _ = fs::rename(&backup, &target_path);
+        }
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!("Failed to install theme: {}", e));
+    }
+
+    if had_previous {
+        let _ = fs::remove_dir_all(&backup);
+    }
 
     Ok(target_path)
 }

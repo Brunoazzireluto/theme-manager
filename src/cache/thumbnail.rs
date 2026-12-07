@@ -7,9 +7,9 @@ use image::GenericImageView;
 
 pub fn default_cache_dir() -> PathBuf {
     if let Some(cache) = directories::BaseDirs::new() {
-        cache.cache_dir().join("omarchy-theme-manager/thumbnails")
+        cache.cache_dir().join("theme-manager/thumbnails")
     } else {
-        PathBuf::from("/tmp/omarchy-theme-manager/thumbnails")
+        PathBuf::from("/tmp/theme-manager/thumbnails")
     }
 }
 

@@ -1,5 +1,4 @@
 use std::fs;
-use std::path::PathBuf;
 use crate::theme::colors::parse_hex_color;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,9 +94,7 @@ impl SystemPalette {
     }
 
     pub fn load_current() -> Self {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-        let current_theme_colors = PathBuf::from(&home)
-            .join(".local/state/omarchy/current/theme/colors.toml");
+        let current_theme_colors = crate::paths::state_dir().join("theme/colors.toml");
 
         if let Ok(content) = fs::read_to_string(&current_theme_colors) {
             return Self::parse_toml(&content);
