@@ -1,15 +1,23 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use egui::{Color32, CornerRadius, Frame, Response, Stroke, TextureHandle, Ui, Vec2};
-use crate::cache::thumbnail::{default_cache_dir, get_or_create_thumbnail, load_image_to_color_image};
+use crate::cache::thumbnail::AsyncThumbnailLoader;
 use crate::theme::model::Theme;
 use crate::ui::components::theme_color_swatches;
+
+#[derive(Clone)]
+pub enum TextureSlot {
+    Loading,
+    Loaded(TextureHandle),
+    Failed,
+}
 
 pub fn render_themes_grid(
     ui: &mut Ui,
     themes: &[Theme],
     selected_index: usize,
-    textures: &mut HashMap<PathBuf, TextureHandle>,
+    textures: &mut HashMap<PathBuf, TextureSlot>,
+    loader: &AsyncThumbnailLoader,
 ) -> Option<usize> {
     let mut clicked_index = None;
     let card_width = 190.0;
@@ -26,7 +34,7 @@ pub fn render_themes_grid(
                 .show(ui, |ui| {
                     for (i, theme) in themes.iter().enumerate() {
                         let is_focused = i == selected_index;
-                        if render_theme_card(ui, theme, is_focused, card_width, card_height, textures).clicked() {
+                        if render_theme_card(ui, theme, is_focused, card_width, card_height, textures, loader).clicked() {
                             clicked_index = Some(i);
                         }
 
@@ -46,7 +54,8 @@ fn render_theme_card(
     is_focused: bool,
     width: f32,
     height: f32,
-    textures: &mut HashMap<PathBuf, TextureHandle>,
+    textures: &mut HashMap<PathBuf, TextureSlot>,
+    loader: &AsyncThumbnailLoader,
 ) -> Response {
     let bg_color = if is_focused {
         Color32::from_rgb(40, 42, 54)
@@ -77,7 +86,7 @@ fn render_theme_card(
                 let img_rect = ui.allocate_space(Vec2::new(width, img_height)).1;
 
                 if let Some(preview_path) = &theme.preview_path {
-                    if let Some(texture) = get_texture(ui.ctx(), textures, preview_path) {
+                    if let Some(texture) = get_texture(textures, loader, preview_path) {
                         ui.painter().image(
                             texture.id(),
                             img_rect,
@@ -122,20 +131,18 @@ fn render_theme_card(
 }
 
 pub fn get_texture<'a>(
-    ctx: &egui::Context,
-    textures: &'a mut HashMap<PathBuf, TextureHandle>,
+    textures: &'a mut HashMap<PathBuf, TextureSlot>,
+    loader: &AsyncThumbnailLoader,
     path: &Path,
 ) -> Option<&'a TextureHandle> {
     if !textures.contains_key(path) {
-        let cache_dir = default_cache_dir();
-        let thumb_path = get_or_create_thumbnail(path, &cache_dir, 380, 214).ok()?;
-        let color_img = load_image_to_color_image(&thumb_path).ok()?;
-        let handle = ctx.load_texture(
-            path.to_string_lossy(),
-            color_img,
-            egui::TextureOptions::LINEAR,
-        );
-        textures.insert(path.to_path_buf(), handle);
+        textures.insert(path.to_path_buf(), TextureSlot::Loading);
+        loader.request_load(path.to_path_buf(), 380, 214);
+        return None;
     }
-    textures.get(path)
+
+    match textures.get(path) {
+        Some(TextureSlot::Loaded(handle)) => Some(handle),
+        _ => None,
+    }
 }

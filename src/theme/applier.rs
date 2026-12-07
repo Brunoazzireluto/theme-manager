@@ -132,11 +132,19 @@ pub fn apply_wallpaper(wallpaper_path: &Path) -> std::io::Result<()> {
 }
 
 fn spawn_detached(cmd: &str, args: &[String]) -> std::io::Result<()> {
-    Command::new(cmd)
+    let mut command = Command::new(cmd);
+    command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
+        .stderr(Stdio::null());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+
+    command.spawn()?;
     Ok(())
 }

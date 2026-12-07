@@ -1,16 +1,52 @@
+use std::sync::mpsc::{channel, Receiver};
+use std::thread;
 use egui::{Color32, CornerRadius, Frame, Stroke, Ui};
-use crate::theme::installer::{default_user_themes_dir, extract_theme_name, install_theme_from_git, validate_theme_name};
+use crate::theme::installer::{default_user_themes_dir, extract_theme_name, install_theme_from_git, validate_git_url, validate_theme_name};
 
-#[derive(Debug, Default)]
 pub struct InstallState {
     pub git_url: String,
     pub custom_name: String,
     pub status_message: Option<(String, bool)>, // (message, is_success)
     pub is_installing: bool,
+    pub rx: Option<Receiver<Result<String, String>>>,
+}
+
+impl Default for InstallState {
+    fn default() -> Self {
+        Self {
+            git_url: String::new(),
+            custom_name: String::new(),
+            status_message: None,
+            is_installing: false,
+            rx: None,
+        }
+    }
 }
 
 pub fn render_install_view(ui: &mut Ui, state: &mut InstallState) -> Option<String> {
     let mut installed_theme = None;
+
+    // Check if background install finished
+    if let Some(ref rx) = state.rx {
+        if let Ok(result) = rx.try_recv() {
+            state.is_installing = false;
+            match result {
+                Ok(name) => {
+                    state.status_message = Some((
+                        format!("Tema '{}' instalado com sucesso!", name),
+                        true,
+                    ));
+                    installed_theme = Some(name);
+                    state.git_url.clear();
+                    state.custom_name.clear();
+                }
+                Err(err) => {
+                    state.status_message = Some((format!("Erro: {}", err), false));
+                }
+            }
+            state.rx = None;
+        }
+    }
 
     ui.vertical_centered(|ui| {
         ui.add_space(20.0);
@@ -27,7 +63,8 @@ pub fn render_install_view(ui: &mut Ui, state: &mut InstallState) -> Option<Stri
                 ui.set_max_width(550.0);
                 ui.vertical(|ui| {
                     ui.label("URL do Repositório Git:");
-                    let url_input = ui.add(
+                    let url_input = ui.add_enabled(
+                        !state.is_installing,
                         egui::TextEdit::singleline(&mut state.git_url)
                             .hint_text("https://github.com/usuario/meu-tema.git")
                             .desired_width(f32::INFINITY),
@@ -41,7 +78,8 @@ pub fn render_install_view(ui: &mut Ui, state: &mut InstallState) -> Option<Stri
 
                     ui.add_space(10.0);
                     ui.label("Nome da Pasta do Tema:");
-                    ui.add(
+                    ui.add_enabled(
+                        !state.is_installing,
                         egui::TextEdit::singleline(&mut state.custom_name)
                             .hint_text("nome-do-tema")
                             .desired_width(f32::INFINITY),
@@ -50,25 +88,29 @@ pub fn render_install_view(ui: &mut Ui, state: &mut InstallState) -> Option<Stri
                     ui.add_space(20.0);
                     ui.horizontal(|ui| {
                         let can_install = !state.git_url.trim().is_empty()
+                            && validate_git_url(&state.git_url)
                             && validate_theme_name(&state.custom_name)
                             && !state.is_installing;
 
                         if ui.add_enabled(can_install, egui::Button::new("  Clonar e Instalar  ")).clicked() {
+                            state.is_installing = true;
+                            state.status_message = Some(("Clonando repositório Git em segundo plano...".to_string(), true));
+                            let url = state.git_url.clone();
+                            let name = state.custom_name.clone();
                             let themes_dir = default_user_themes_dir();
-                            match install_theme_from_git(&state.git_url, &state.custom_name, &themes_dir) {
-                                Ok(_) => {
-                                    state.status_message = Some((
-                                        format!("Tema '{}' instalado com sucesso!", state.custom_name),
-                                        true,
-                                    ));
-                                    installed_theme = Some(state.custom_name.clone());
-                                    state.git_url.clear();
-                                    state.custom_name.clear();
-                                }
-                                Err(err) => {
-                                    state.status_message = Some((format!("Erro: {}", err), false));
-                                }
-                            }
+
+                            let (tx, rx) = channel();
+                            thread::spawn(move || {
+                                let res = install_theme_from_git(&url, &name, &themes_dir)
+                                    .map(|_| name);
+                                let _ = tx.send(res);
+                            });
+                            state.rx = Some(rx);
+                        }
+
+                        if state.is_installing {
+                            ui.spinner();
+                            ui.label("Instalando...");
                         }
                     });
 

@@ -1,5 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::thread;
 use sha2::{Digest, Sha256};
 use image::GenericImageView;
 
@@ -75,4 +77,52 @@ pub fn load_image_to_color_image(image_path: &Path) -> Result<egui::ColorImage, 
     let pixels = rgba.as_raw();
 
     Ok(egui::ColorImage::from_rgba_unmultiplied(size, pixels))
+}
+
+#[derive(Debug)]
+pub enum ThumbnailStatus {
+    Success(egui::ColorImage),
+    Failed(String),
+}
+
+pub struct AsyncThumbnailLoader {
+    request_tx: Sender<(PathBuf, u32, u32)>,
+    result_rx: Receiver<(PathBuf, ThumbnailStatus)>,
+}
+
+impl AsyncThumbnailLoader {
+    pub fn new(cache_dir: PathBuf) -> Self {
+        let (request_tx, request_rx) = channel::<(PathBuf, u32, u32)>();
+        let (result_tx, result_rx) = channel::<(PathBuf, ThumbnailStatus)>();
+
+        thread::spawn(move || {
+            while let Ok((path, width, height)) = request_rx.recv() {
+                let res = get_or_create_thumbnail(&path, &cache_dir, width, height)
+                    .and_then(|thumb_path| load_image_to_color_image(&thumb_path));
+
+                let status = match res {
+                    Ok(img) => ThumbnailStatus::Success(img),
+                    Err(e) => ThumbnailStatus::Failed(e),
+                };
+                let _ = result_tx.send((path, status));
+            }
+        });
+
+        Self {
+            request_tx,
+            result_rx,
+        }
+    }
+
+    pub fn request_load(&self, path: PathBuf, width: u32, height: u32) {
+        let _ = self.request_tx.send((path, width, height));
+    }
+
+    pub fn drain_results(&self) -> Vec<(PathBuf, ThumbnailStatus)> {
+        let mut results = Vec::new();
+        while let Ok(res) = self.result_rx.try_recv() {
+            results.push(res);
+        }
+        results
+    }
 }

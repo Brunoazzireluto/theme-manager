@@ -1,14 +1,16 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use egui::{Color32, CornerRadius, Frame, Response, Stroke, TextureHandle, Ui, Vec2};
+use egui::{Color32, CornerRadius, Frame, Response, Stroke, Ui, Vec2};
+use crate::cache::thumbnail::AsyncThumbnailLoader;
 use crate::theme::model::Wallpaper;
-use crate::ui::themes_view::get_texture;
+use crate::ui::themes_view::{get_texture, TextureSlot};
 
 pub fn render_wallpapers_grid(
     ui: &mut Ui,
     wallpapers: &[Wallpaper],
     selected_index: usize,
-    textures: &mut HashMap<PathBuf, TextureHandle>,
+    textures: &mut HashMap<PathBuf, TextureSlot>,
+    loader: &AsyncThumbnailLoader,
 ) -> Option<usize> {
     let mut clicked_index = None;
     let card_width = 200.0;
@@ -25,7 +27,7 @@ pub fn render_wallpapers_grid(
                 .show(ui, |ui| {
                     for (i, wp) in wallpapers.iter().enumerate() {
                         let is_focused = i == selected_index;
-                        if render_wallpaper_card(ui, wp, is_focused, card_width, card_height, textures).clicked() {
+                        if render_wallpaper_card(ui, wp, is_focused, card_width, card_height, textures, loader).clicked() {
                             clicked_index = Some(i);
                         }
 
@@ -45,7 +47,8 @@ fn render_wallpaper_card(
     is_focused: bool,
     width: f32,
     height: f32,
-    textures: &mut HashMap<PathBuf, TextureHandle>,
+    textures: &mut HashMap<PathBuf, TextureSlot>,
+    loader: &AsyncThumbnailLoader,
 ) -> Response {
     let bg_color = if is_focused {
         Color32::from_rgb(40, 42, 54)
@@ -74,7 +77,7 @@ fn render_wallpaper_card(
                 let img_height = 95.0;
                 let img_rect = ui.allocate_space(Vec2::new(width, img_height)).1;
 
-                if let Some(texture) = get_texture(ui.ctx(), textures, &wallpaper.path) {
+                if let Some(texture) = get_texture(textures, loader, &wallpaper.path) {
                     ui.painter().image(
                         texture.id(),
                         img_rect,

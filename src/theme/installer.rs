@@ -11,6 +11,23 @@ const DENIED_FILE_NAMES: &[&str] = &[
     "vscode.json",
 ];
 
+pub fn validate_git_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.starts_with('-') || trimmed.contains(' ') || trimmed.contains('\n') || trimmed.contains('\r') {
+        return false;
+    }
+
+    if trimmed.starts_with("https://")
+        || trimmed.starts_with("http://")
+        || trimmed.starts_with("ssh://")
+        || (trimmed.starts_with("git@") && trimmed.contains(':'))
+    {
+        true
+    } else {
+        false
+    }
+}
+
 pub fn extract_theme_name(url: &str) -> Option<String> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
@@ -21,7 +38,7 @@ pub fn extract_theme_name(url: &str) -> Option<String> {
     let s = trimmed.strip_suffix(".git").unwrap_or(trimmed);
     
     // Extract last segment after '/' or ':'
-    let segment = s.split(|c| c == '/' || c == ':').last()?;
+    let segment = s.split(['/', ':']).next_back()?;
     if segment.is_empty() {
         return None;
     }
@@ -52,34 +69,37 @@ pub fn validate_theme_name(name: &str) -> bool {
 
 pub fn sanitize_installed_theme(theme_path: &Path) -> Vec<String> {
     let mut removed = Vec::new();
-    if !theme_path.is_dir() {
-        return removed;
+    sanitize_dir_recursive(theme_path, &mut removed);
+    removed
+}
+
+fn sanitize_dir_recursive(dir: &Path, removed: &mut Vec<String>) {
+    if !dir.is_dir() {
+        return;
     }
 
-    if let Ok(entries) = fs::read_dir(theme_path) {
+    if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.filter_map(|e| e.ok()) {
             let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
+            if path.is_dir() {
+                sanitize_dir_recursive(&path, removed);
+            } else if path.is_file() {
+                let file_name = match path.file_name().and_then(|n| n.to_str()) {
+                    Some(n) => n.to_lowercase(),
+                    None => continue,
+                };
 
-            let file_name = match path.file_name().and_then(|n| n.to_str()) {
-                Some(n) => n.to_lowercase(),
-                None => continue,
-            };
+                let is_denied_name = DENIED_FILE_NAMES.contains(&file_name.as_str());
+                let is_lua = file_name.ends_with(".lua");
 
-            let is_denied_name = DENIED_FILE_NAMES.contains(&file_name.as_str());
-            let is_lua = file_name.ends_with(".lua");
-
-            if is_denied_name || is_lua {
-                if fs::remove_file(&path).is_ok() {
-                    removed.push(file_name);
+                if is_denied_name || is_lua {
+                    if fs::remove_file(&path).is_ok() {
+                        removed.push(file_name);
+                    }
                 }
             }
         }
     }
-
-    removed
 }
 
 pub fn default_user_themes_dir() -> PathBuf {
@@ -98,6 +118,10 @@ pub fn default_user_themes_dir() -> PathBuf {
 }
 
 pub fn install_theme_from_git(url: &str, target_name: &str, themes_dir: &Path) -> Result<PathBuf, String> {
+    if !validate_git_url(url) {
+        return Err(format!("Invalid or insecure Git URL: '{}'", url));
+    }
+
     if !validate_theme_name(target_name) {
         return Err(format!("Invalid theme name: '{}'", target_name));
     }
@@ -110,7 +134,16 @@ pub fn install_theme_from_git(url: &str, target_name: &str, themes_dir: &Path) -
     }
 
     let status = Command::new("git")
-        .args(["clone", "--depth", "1", "--", url, target_path.to_str().unwrap()])
+        .args([
+            "-c",
+            "protocol.ext.allow=never",
+            "clone",
+            "--depth",
+            "1",
+            "--",
+            url,
+            target_path.to_str().unwrap(),
+        ])
         .status()
         .map_err(|e| format!("Failed to run git clone: {}", e))?;
 

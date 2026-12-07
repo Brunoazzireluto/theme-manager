@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use egui::{Color32, Frame, Margin, TextureHandle, Vec2};
+use egui::{Color32, Frame, Margin, Vec2};
+use crate::cache::thumbnail::{default_cache_dir, AsyncThumbnailLoader, ThumbnailStatus};
 use crate::theme::applier::{apply_theme, apply_wallpaper};
 use crate::theme::model::{Theme, Wallpaper};
 use crate::theme::scanner::{
@@ -8,7 +9,7 @@ use crate::theme::scanner::{
     scan_themes, scan_wallpapers,
 };
 use crate::ui::install_view::{render_install_view, InstallState};
-use crate::ui::themes_view::render_themes_grid;
+use crate::ui::themes_view::{render_themes_grid, TextureSlot};
 use crate::ui::wallpapers_view::render_wallpapers_grid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,12 +61,16 @@ pub struct ThemeManagerApp {
     pub state: AppState,
     pub themes: Vec<Theme>,
     pub wallpapers: Vec<Wallpaper>,
-    pub textures: HashMap<PathBuf, TextureHandle>,
+    pub textures: HashMap<PathBuf, TextureSlot>,
+    pub loader: AsyncThumbnailLoader,
     pub install_state: InstallState,
 }
 
 impl ThemeManagerApp {
     pub fn new(initial_tab: Tab) -> Self {
+        let cache_dir = default_cache_dir();
+        let loader = AsyncThumbnailLoader::new(cache_dir);
+
         let mut app = Self {
             state: AppState {
                 current_tab: initial_tab,
@@ -74,6 +79,7 @@ impl ThemeManagerApp {
             themes: Vec::new(),
             wallpapers: Vec::new(),
             textures: HashMap::new(),
+            loader,
             install_state: InstallState::default(),
         };
         app.reload_data();
@@ -94,9 +100,17 @@ impl ThemeManagerApp {
         self.wallpapers.clear();
         let current_theme_name = detect_current_theme_name();
 
+        let is_curr = |p: &std::path::Path| {
+            if let Some(c) = current_wp {
+                c == p || (c.file_name().is_some() && c.file_name() == p.file_name())
+            } else {
+                false
+            }
+        };
+
         if self.state.all_wallpapers_mode {
             for theme in &self.themes {
-                let wps = scan_wallpapers(theme, |p| current_wp.map(|c| c == p).unwrap_or(false));
+                let wps = scan_wallpapers(theme, is_curr);
                 self.wallpapers.extend(wps);
             }
         } else {
@@ -105,7 +119,7 @@ impl ThemeManagerApp {
             }).or_else(|| self.themes.first());
 
             if let Some(theme) = active_theme {
-                self.wallpapers = scan_wallpapers(theme, |p| current_wp.map(|c| c == p).unwrap_or(false));
+                self.wallpapers = scan_wallpapers(theme, is_curr);
             }
         }
     }
@@ -123,19 +137,39 @@ impl ThemeManagerApp {
 
 impl eframe::App for ThemeManagerApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Drain newly completed thumbnails from background worker
+        for (path, status) in self.loader.drain_results() {
+            match status {
+                ThumbnailStatus::Success(color_img) => {
+                    let handle = ctx.load_texture(
+                        path.to_string_lossy(),
+                        color_img,
+                        egui::TextureOptions::LINEAR,
+                    );
+                    self.textures.insert(path, TextureSlot::Loaded(handle));
+                    ctx.request_repaint();
+                }
+                ThumbnailStatus::Failed(_) => {
+                    self.textures.insert(path, TextureSlot::Failed);
+                }
+            }
+        }
+
         // Global keyboard shortcuts
         ctx.input(|i| {
             if i.key_pressed(egui::Key::Escape) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            if i.key_pressed(egui::Key::Num1) {
-                self.state.switch_tab(Tab::Themes);
-            }
-            if i.key_pressed(egui::Key::Num2) {
-                self.state.switch_tab(Tab::Wallpapers);
-            }
-            if i.key_pressed(egui::Key::Num3) {
-                self.state.switch_tab(Tab::Install);
+            if !ctx.wants_keyboard_input() {
+                if i.key_pressed(egui::Key::Num1) {
+                    self.state.switch_tab(Tab::Themes);
+                }
+                if i.key_pressed(egui::Key::Num2) {
+                    self.state.switch_tab(Tab::Wallpapers);
+                }
+                if i.key_pressed(egui::Key::Num3) {
+                    self.state.switch_tab(Tab::Install);
+                }
             }
         });
 
@@ -223,13 +257,22 @@ impl eframe::App for ThemeManagerApp {
                             let count = filtered_names.len();
                             let right = ctx.input(|i| i.key_pressed(egui::Key::ArrowRight));
                             let left = ctx.input(|i| i.key_pressed(egui::Key::ArrowLeft));
+                            let up = ctx.input(|i| i.key_pressed(egui::Key::ArrowUp));
+                            let down = ctx.input(|i| i.key_pressed(egui::Key::ArrowDown));
                             let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter));
+                            let cols = 4;
 
                             if right && self.state.selected_theme_idx + 1 < count {
                                 self.state.selected_theme_idx += 1;
                             }
                             if left && self.state.selected_theme_idx > 0 {
                                 self.state.selected_theme_idx -= 1;
+                            }
+                            if down && self.state.selected_theme_idx + cols < count {
+                                self.state.selected_theme_idx += cols;
+                            }
+                            if up && self.state.selected_theme_idx >= cols {
+                                self.state.selected_theme_idx -= cols;
                             }
                             if enter {
                                 if let Some((name, _)) = filtered_names.get(self.state.selected_theme_idx) {
@@ -247,6 +290,7 @@ impl eframe::App for ThemeManagerApp {
                                 &display_themes,
                                 self.state.selected_theme_idx,
                                 &mut self.textures,
+                                &self.loader,
                             ) {
                                 if let Some(theme) = display_themes.get(clicked) {
                                     self.apply_and_exit_theme(ctx, &theme.name);
@@ -271,13 +315,22 @@ impl eframe::App for ThemeManagerApp {
                             let count = filtered_wps.len();
                             let right = ctx.input(|i| i.key_pressed(egui::Key::ArrowRight));
                             let left = ctx.input(|i| i.key_pressed(egui::Key::ArrowLeft));
+                            let up = ctx.input(|i| i.key_pressed(egui::Key::ArrowUp));
+                            let down = ctx.input(|i| i.key_pressed(egui::Key::ArrowDown));
                             let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter));
+                            let cols = 4;
 
                             if right && self.state.selected_wallpaper_idx + 1 < count {
                                 self.state.selected_wallpaper_idx += 1;
                             }
                             if left && self.state.selected_wallpaper_idx > 0 {
                                 self.state.selected_wallpaper_idx -= 1;
+                            }
+                            if down && self.state.selected_wallpaper_idx + cols < count {
+                                self.state.selected_wallpaper_idx += cols;
+                            }
+                            if up && self.state.selected_wallpaper_idx >= cols {
+                                self.state.selected_wallpaper_idx -= cols;
                             }
                             if enter {
                                 if let Some((path, _)) = filtered_wps.get(self.state.selected_wallpaper_idx) {
@@ -295,6 +348,7 @@ impl eframe::App for ThemeManagerApp {
                                 &display_wps,
                                 self.state.selected_wallpaper_idx,
                                 &mut self.textures,
+                                &self.loader,
                             ) {
                                 if let Some(wp) = display_wps.get(clicked) {
                                     self.apply_and_exit_wallpaper(ctx, &wp.path);
