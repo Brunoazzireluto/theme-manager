@@ -1,5 +1,10 @@
 use std::env;
+use std::path::PathBuf;
+use std::process::ExitCode;
 use theme_manager::app::{Tab, ThemeManagerApp};
+use theme_manager::theme::installer::validate_theme_name;
+use theme_manager::theme::noctalia;
+use theme_manager::theme::scanner::default_theme_search_paths;
 
 fn print_help() {
     println!(
@@ -7,12 +12,23 @@ fn print_help() {
 
 USAGE:
     theme-manager [OPTIONS]
+    theme-manager export-noctalia <THEME> [--output DIR]
 
 OPTIONS:
     -t, --themes          Open Themes mode (default)
     -w, --wallpapers      Open Wallpapers mode
     -i, --install [URL]   Open Install mode (optionally prefill Git URL)
     -h, --help            Print help information
+
+COMMANDS:
+    export-noctalia <THEME> [--output DIR]
+                          Convert the theme's colors.toml into a Noctalia palette
+                          (default DIR: ~/.config/noctalia/palettes) and print its path.
+                          Apply it with: noctalia msg color-scheme-set custom <THEME>
+
+ENVIRONMENT:
+    THEME_MANAGER_BACKEND    Force the apply backend: omarchy | fedora | standalone
+    THEME_MANAGER_STATE_DIR  Current-theme state dir (default ~/.local/state/omarchy/current)
 
 KEYBINDINGS:
     Esc                   Exit immediately
@@ -24,8 +40,71 @@ KEYBINDINGS:
     );
 }
 
-fn main() -> eframe::Result<()> {
+fn run_export_noctalia(args: &[String]) -> ExitCode {
+    let mut theme: Option<String> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--output" => {
+                let Some(dir) = args.get(i + 1) else {
+                    eprintln!("export-noctalia: --output needs a directory");
+                    return ExitCode::from(2);
+                };
+                output = Some(PathBuf::from(dir));
+                i += 1;
+            }
+            other if theme.is_none() && !other.starts_with('-') => theme = Some(other.to_string()),
+            other => {
+                eprintln!("export-noctalia: unexpected argument '{}'", other);
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    let Some(theme) = theme else {
+        eprintln!("usage: theme-manager export-noctalia <THEME> [--output DIR]");
+        return ExitCode::from(2);
+    };
+    if !validate_theme_name(&theme) {
+        eprintln!("export-noctalia: invalid theme name '{}'", theme);
+        return ExitCode::from(2);
+    }
+
+    let Some(colors) = noctalia::find_theme_colors(&theme, &default_theme_search_paths()) else {
+        eprintln!("export-noctalia: {}", noctalia::ExportError::ThemeNotFound(theme));
+        return ExitCode::FAILURE;
+    };
+    let out_dir = output.unwrap_or_else(theme_manager::paths::noctalia_palettes_dir);
+
+    match noctalia::export_palette(&colors, &theme, &out_dir) {
+        Ok(path) => {
+            println!("{}", path.display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("export-noctalia: {}", e);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
+    if args.get(1).map(String::as_str) == Some("export-noctalia") {
+        return run_export_noctalia(&args[2..]);
+    }
+    match run_gui(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("theme-manager: {}", e);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_gui(args: &[String]) -> eframe::Result<()> {
     let mut initial_tab = Tab::Themes;
     let mut prefill_url: Option<String> = None;
 

@@ -4,3 +4,4 @@ pub mod scanner;
 pub mod applier;
 pub mod installer;
 pub mod palette;
+pub mod noctalia;
