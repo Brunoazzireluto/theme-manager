@@ -104,9 +104,9 @@ pub fn default_user_themes_dir() -> PathBuf {
         if omarchy_themes.exists() {
             return omarchy_themes;
         }
-        let fedora_themes = home.home_dir().join(".config/omarchy-fedora/themes");
-        if fedora_themes.exists() {
-            return fedora_themes;
+        let azzi_themes = home.home_dir().join(".config/azzi-dots/themes");
+        if azzi_themes.exists() {
+            return azzi_themes;
         }
         return home.home_dir().join(".config/omarchy/themes");
     }

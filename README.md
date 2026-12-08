@@ -66,7 +66,7 @@ No modo Fedora o overlay chama `theme-set <tema>` e `wallpaper-set <arquivo>`. P
 #!/usr/bin/env bash
 set -euo pipefail
 theme="$1"
-dir="$HOME/.config/omarchy-fedora/themes/$theme"
+dir="$HOME/.config/azzi-dots/themes/$theme"
 state="${THEME_MANAGER_STATE_DIR:-$HOME/.local/state/omarchy/current}"
 [[ -f "$dir/colors.toml" ]] || { echo "tema inválido: $theme" >&2; exit 1; }
 

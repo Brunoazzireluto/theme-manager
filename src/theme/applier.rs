@@ -92,7 +92,7 @@ pub fn apply_theme(theme_name: &str) -> std::io::Result<()> {
 
             let search_dirs = [
                 home.join(".config/omarchy/themes").join(theme_name),
-                home.join(".config/omarchy-fedora/themes").join(theme_name),
+                home.join(".config/azzi-dots/themes").join(theme_name),
                 PathBuf::from("/usr/share/omarchy/themes").join(theme_name),
             ];
             if let Some(dir) = search_dirs.iter().find(|d| d.is_dir()) {
@@ -101,7 +101,7 @@ pub fn apply_theme(theme_name: &str) -> std::io::Result<()> {
 
             let hook_dirs = [
                 home.join(".config/omarchy/hooks/theme-set.d"),
-                home.join(".config/omarchy-fedora/hooks/theme-set.d"),
+                home.join(".config/azzi-dots/hooks/theme-set.d"),
             ];
             for hook_dir in hook_dirs {
                 for hook in list_executable_hooks(&hook_dir) {

@@ -14,9 +14,9 @@ pub fn default_theme_search_paths() -> Vec<PathBuf> {
         if user_themes.exists() {
             paths.push(user_themes);
         }
-        let fedora_themes = home_dir.join(".config/omarchy-fedora/themes");
-        if fedora_themes.exists() {
-            paths.push(fedora_themes);
+        let azzi_themes = home_dir.join(".config/azzi-dots/themes");
+        if azzi_themes.exists() {
+            paths.push(azzi_themes);
         }
     }
     let system_themes = PathBuf::from("/usr/share/omarchy/themes");
